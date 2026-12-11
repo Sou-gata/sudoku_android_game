@@ -1,11 +1,17 @@
 package com.sougata;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.res.Resources;
 import android.util.Base64;
 import android.util.DisplayMetrics;
+import android.view.Window;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
+
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -199,7 +205,7 @@ public class HelperFunctions {
         WindowManager windowManager = context.getSystemService(WindowManager.class);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             WindowMetrics metrics = windowManager.getCurrentWindowMetrics();
-            return metrics.getBounds().width();
+            return metrics.getBounds().height();
         } else {
             DisplayMetrics displayMetrics = new DisplayMetrics();
             windowManager.getDefaultDisplay().getMetrics(displayMetrics);
@@ -257,6 +263,17 @@ public class HelperFunctions {
     public static String getDailyDate(){
         Calendar calendar = Calendar.getInstance();
         return millisToDate(calendar.getTimeInMillis());
+    }
+
+    /**
+     * Enables edge-to-edge immersive transient system bars using WindowInsetsControllerCompat.
+     */
+    public static void enableImmersiveMode(Activity activity) {
+        Window window = activity.getWindow();
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsetsCompat.Type.systemBars());
     }
 }
 

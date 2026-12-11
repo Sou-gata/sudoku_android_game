@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.View;
@@ -20,9 +21,12 @@ public class ParticleView extends View {
     private static final int NUM_PARTICLES = 25;
     private final ArrayList<Particle> particles = new ArrayList<>();
     private final Paint paint = new Paint();
+    private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF drawRect = new RectF();
     private final Random random = new Random();
     private int width, height;
     private Bitmap particleBitmap;
+    private long lastFrameTimeNanos = 0L;
 
     public ParticleView(Context context) {
         super(context);
@@ -43,20 +47,20 @@ public class ParticleView extends View {
         paint.setColor(Color.WHITE);
         paint.setStyle(Paint.Style.FILL);
         Drawable drawable = ContextCompat.getDrawable(getContext(), R.drawable.light_particle);
-        Bitmap original = Bitmap.createBitmap(drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight(), Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(original);
-        drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
-        drawable.draw(canvas);
-        particleBitmap = original;
+        if (drawable != null) {
+            Bitmap original = Bitmap.createBitmap(drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight(), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(original);
+            drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+            drawable.draw(canvas);
+            particleBitmap = original;
+        }
     }
 
     private class Particle {
         float x, y, size, speedX, speedY;
         int fadingHeight;
-        Bitmap particle;
         float alpha;
         boolean fadingOut = false, fadeIn = true;
-        private final Paint bitmapPaint = new Paint();
 
         Particle(float x, float y, float size) {
             this.x = x;
@@ -64,16 +68,15 @@ public class ParticleView extends View {
             this.size = size;
             this.speedY = random.nextFloat() * 3f + 2f;
             this.speedX = random.nextFloat() * 1.5f - 1.5f;
-            this.particle = Bitmap.createScaledBitmap(particleBitmap, (int) size, (int) size, true);
             int min = (int) (height * 0.5);
             int max = (int) (height * 0.9);
             this.fadingHeight = height - (random.nextInt(max - min + 1) + min);
             this.alpha = 1;
         }
 
-        void update() {
-            y -= speedY;
-            x += speedX;
+        void update(float dtScale) {
+            y -= speedY * dtScale;
+            x += speedX * dtScale;
             if (x < -size) {
                 x = width + size;
             } else if (x > width + size) {
@@ -81,7 +84,6 @@ public class ParticleView extends View {
             }
             if (y < -size || alpha == 0) {
                 y = (random.nextFloat() * height * 0.75f) + (height * 0.25f);
-//                x = (random.nextFloat() * (2 * width) / 3f) + (width / 3f);
                 x = random.nextFloat() * width;
                 size = random.nextFloat() * 15 + 10;
                 speedY = random.nextFloat() * 3f + 2f;
@@ -92,15 +94,16 @@ public class ParticleView extends View {
             if (y < fadingHeight) {
                 fadingOut = true;
             }
+            float alphaStep = 10f * dtScale;
             if (fadingOut) {
-                alpha -= 10;
+                alpha -= alphaStep;
                 if (alpha <= 0) {
                     fadingOut = false;
                     alpha = 0;
                 }
             }
-            if (fadeIn){
-                alpha += 10;
+            if (fadeIn) {
+                alpha += alphaStep;
                 if (alpha >= 255) {
                     fadeIn = false;
                     alpha = 255;
@@ -109,9 +112,11 @@ public class ParticleView extends View {
         }
 
         void draw(Canvas canvas) {
-            float halfSize = size / 2;
+            if (particleBitmap == null) return;
+            float halfSize = size / 2f;
+            drawRect.set(x - halfSize, y - halfSize, x + halfSize, y + halfSize);
             bitmapPaint.setAlpha((int) alpha);
-            canvas.drawBitmap(this.particle, x - halfSize, y - halfSize, bitmapPaint);
+            canvas.drawBitmap(particleBitmap, null, drawRect, bitmapPaint);
         }
     }
 
@@ -130,16 +135,24 @@ public class ParticleView extends View {
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         width = w;
         height = h;
+        lastFrameTimeNanos = 0L;
         initParticles();
     }
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
+        long now = System.nanoTime();
+        float dtScale = 1f;
+        if (lastFrameTimeNanos != 0L) {
+            float dtSeconds = (now - lastFrameTimeNanos) / 1_000_000_000f;
+            dtScale = Math.min(dtSeconds * 60f, 3f);
+        }
+        lastFrameTimeNanos = now;
         for (Particle p : particles) {
-            p.update();
+            p.update(dtScale);
             p.draw(canvas);
         }
-        invalidate();
+        postInvalidateOnAnimation();
     }
 
     @Override

@@ -27,27 +27,34 @@ import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.sougata.Constants;
 import com.sougata.GlobalStore;
 import com.sougata.HelperFunctions;
 import com.sougata.sudoku.Database;
+import com.sougata.sudoku.GameViewModel;
 import com.sougata.sudoku.Pos;
 import com.sougata.sudoku.R;
 import com.sougata.sudoku.SoundPlayer;
 import com.sougata.sudoku.StartNewGame;
 import com.sougata.sudoku.Sudoku;
+import com.sougata.sudoku.SudokuBoardView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
 
 public class GameActivity extends AppCompatActivity {
+
+    public static final String EXTRA_GAME_ID = "game_id";
+    private static final String STATE_GAME_ID = "state_game_id";
 
     int difficulty, mistakes, currentLevel, timer, hintCount, prevSelectedNum = -1;
     float advanceNoteCount;
@@ -55,19 +62,21 @@ public class GameActivity extends AppCompatActivity {
     int[][] answer, question, currentBoardState;
     int[][][] notes;
     boolean isPopupOpened = false, isNotesEnabled = false, isGameOver = false;
-    LinearLayout gameBoard, hintButton, pauseGame, numberRow, noteButton, notesStatus, advanceNote;
+    LinearLayout hintButton, pauseGame, numberRow, noteButton, notesStatus, advanceNote;
+    SudokuBoardView gameBoard;
     TextView gameTimer, gameDifficulty, gameMistakes, currentLevelText, notesStatusText, hintsCountText, advanceNoteCountText;
     ImageView backBtn, pauseResumeIcon;
     PopupWindow popupWindow;
 
     GlobalStore globalStore = GlobalStore.getInstance();
     Database db;
+    private GameViewModel gameViewModel;
     private final StartNewGame startNewGame = new StartNewGame(this);
 
     Pos currSelectedCell = new Pos(-1, -1);
     SoundPlayer soundPlayer;
     Timer gameTimerObj;
-    HashMap<Integer, Integer> numberCounts = new HashMap<>();
+    Map<Integer, Integer> numberCounts;
     SharedPreferences.Editor editor;
 
     @Override
@@ -75,35 +84,53 @@ public class GameActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
-        View decorView = getWindow().getDecorView();
-        decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
+        HelperFunctions.enableImmersiveMode(this);
 
         setContentView(R.layout.activity_game);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (popupWindow != null && popupWindow.isShowing()) {
+                    popupWindow.dismiss();
+                } else if (!isGameOver && gameBoard != null) {
+                    showPausePopup(gameBoard);
+                    pauseGame();
+                } else {
+                    finish();
+                }
             }
         });
 
         db = new Database(this);
+        long requestedGameId = savedInstanceState != null
+                ? savedInstanceState.getLong(STATE_GAME_ID, -1L)
+                : getIntent().getLongExtra(EXTRA_GAME_ID, -1L);
+        gameViewModel = new ViewModelProvider(this).get(GameViewModel.class);
+        if (!gameViewModel.ensureLoaded(this, db, requestedGameId)) {
+            finish();
+            return;
+        }
 
         globalStore.setPaused(false);
-        answer = globalStore.getSolution();
-        question = globalStore.getBoard();
-        notes = globalStore.getNotes();
-        difficulty = globalStore.getDifficulty();
-        difficultyName = globalStore.getDifficultyName();
-        mistakes = globalStore.getMistakes();
-        currentBoardState = globalStore.getCurrentBoardState();
-        timer = globalStore.getTimer();
-        currentLevel = globalStore.getCurrentLevel();
-        hintCount = globalStore.getHintsCount();
-        advanceNoteCount = globalStore.getAdvanceNoteCount();
+        answer = gameViewModel.getAnswer();
+        question = gameViewModel.getQuestion();
+        notes = gameViewModel.getNotes();
+        difficulty = gameViewModel.getDifficulty();
+        difficultyName = gameViewModel.getDifficultyName();
+        mistakes = gameViewModel.getMistakes();
+        currentBoardState = gameViewModel.getCurrentBoardState();
+        timer = gameViewModel.getTimer();
+        currentLevel = gameViewModel.getCurrentLevel();
+        hintCount = gameViewModel.getHintCount();
+        advanceNoteCount = gameViewModel.getAdvanceNoteCount();
+        currSelectedCell = gameViewModel.getCurrSelectedCell();
+        numberCounts = gameViewModel.getNumberCounts();
 
         soundPlayer = SoundPlayer.getInstance();
+        soundPlayer.preload(this);
 
-        gameBoard = findViewById(R.id.ll_game_board);
+        gameBoard = findViewById(R.id.sudoku_board_view);
         gameTimer = findViewById(R.id.tv_game_timer);
         gameDifficulty = findViewById(R.id.tv_game_difficulty);
         gameMistakes = findViewById(R.id.tv_game_mistakes);
@@ -125,6 +152,9 @@ public class GameActivity extends AppCompatActivity {
         countNumbers();
         generateGameBoard();
         createNumberInputRow();
+
+        LinearLayout ll_undo = findViewById(R.id.ll_undo);
+        ll_undo.setOnClickListener(view -> undoClicked());
 
         LinearLayout ll_erase = findViewById(R.id.ll_erase);
         ll_erase.setOnClickListener(view -> eraseClicked());
@@ -158,13 +188,8 @@ public class GameActivity extends AppCompatActivity {
                 popupWindow.dismiss();
             }
             globalStore.setPaused(true);
-            try {
-                Thread.sleep(200);
-            } catch (InterruptedException ignored) {
-            } finally {
-                finish();
-                overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
-            }
+            finish();
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
         });
         pauseGame.setOnClickListener(view -> {
             showPausePopup(view);
@@ -179,11 +204,23 @@ public class GameActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (gameViewModel != null && gameViewModel.getGameId() > 0) {
+            outState.putLong(STATE_GAME_ID, gameViewModel.getGameId());
+        } else if (globalStore.getId() > 0) {
+            outState.putLong(STATE_GAME_ID, globalStore.getId());
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         if (popupWindow != null) popupWindow.dismiss();
         globalStore.setPaused(true);
-        gameTimerObj.cancel();
+        if (gameTimerObj != null) {
+            gameTimerObj.cancel();
+        }
         popupWindow = null;
     }
 
@@ -198,179 +235,22 @@ public class GameActivity extends AppCompatActivity {
     }
 
     private void generateGameBoard() {
-        LinearLayout boardRow = new LinearLayout(this);
-        boardRow.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        boardRow.setOrientation(LinearLayout.HORIZONTAL);
-
-        for (int i = 0; i < 9; i++) {
-            LinearLayout parentLayout = new LinearLayout(this);
-            parentLayout.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            parentLayout.setOrientation(LinearLayout.HORIZONTAL);
-            int screenWidth = getResources().getDisplayMetrics().widthPixels;
-            int childHeight = (screenWidth - HelperFunctions.dpToPx(30) - 12) / 9;
-            int childWidth = (screenWidth - HelperFunctions.dpToPx(30) - 12) / 9;
-            for (int j = 0; j < 9; j++) {
-                LinearLayout.LayoutParams childParams = new LinearLayout.LayoutParams(childWidth, childHeight);
-                FrameLayout cellContainerLayout = new FrameLayout(this);
-                LinearLayout childLayout = new LinearLayout(this);
-                cellContainerLayout.setLayoutParams(childParams);
-                cellContainerLayout.setBackground(createBorderDrawable(String.format("#%08X", ContextCompat.getColor(this, R.color.cell_bg))));
-                int margin = 2;
-                if (i % 3 == 0 && j % 3 == 0) {
-                    childParams.setMargins(margin, margin, 0, 0);
-                } else if (i % 3 == 2 && j % 3 == 2) {
-                    childParams.setMargins(0, 0, margin, margin);
-                } else if (i % 3 == 0 && j % 3 == 2) {
-                    childParams.setMargins(0, margin, margin, 0);
-                } else if (i % 3 == 2 && j % 3 == 0) {
-                    childParams.setMargins(margin, 0, 0, margin);
-                } else if (i % 3 == 1 && j % 3 == 0) {
-                    childParams.setMargins(margin, 0, 0, 0);
-                } else if (i % 3 == 0 && j % 3 == 1) {
-                    childParams.setMargins(0, margin, 0, 0);
-                } else if (i % 3 == 2 && j % 3 == 1) {
-                    childParams.setMargins(0, 0, 0, margin);
-                } else if (i % 3 == 1 && j % 3 == 2) {
-                    childParams.setMargins(0, 0, margin, 0);
-                }
-                childLayout.setLayoutParams(childParams);
-                childLayout.setGravity(Gravity.CENTER);
-
-                int finalI = i;
-                int finalJ = j;
-                cellContainerLayout.setOnClickListener(view -> cellClicked(finalI, finalJ));
-
-                TextView textView = new TextView(this);
-                textView.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-                LinearLayout parentHint = new LinearLayout(this);
-                parentHint.setLayoutParams(childParams);
-                parentHint.setPadding(4, 4, 4, 4);
-                parentHint.setOrientation(LinearLayout.VERTICAL);
-                if (currentBoardState[i][j] != 0) {
-                    textView.setText(String.valueOf(currentBoardState[i][j]));
-                } else {
-                    for (int k = 0; k < Constants.BOX_SIZE; k++) {
-                        LinearLayout row = new LinearLayout(this);
-                        row.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-                        row.setOrientation(LinearLayout.HORIZONTAL);
-                        for (int l = 0; l < Constants.BOX_SIZE; l++) {
-                            int idx = k * Constants.BOX_SIZE + l;
-                            TextView num = new TextView(this);
-                            if (notes[i][j][idx] != 0) {
-                                num.setText(String.valueOf(idx + 1));
-                            } else {
-                                num.setText("");
-                            }
-                            num.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                            num.setGravity(Gravity.CENTER);
-                            num.setTextColor(ContextCompat.getColor(this, R.color.gray));
-                            num.setTextSize(9.5f);
-                            row.addView(num);
-                        }
-                        parentHint.addView(row);
-                    }
-                }
-                if (question[i][j] == 0) {
-                    textView.setTextColor(ContextCompat.getColor(this, R.color.colorPrimary));
-                } else {
-                    textView.setTextColor(ContextCompat.getColor(this, R.color.boardText));
-                }
-                textView.setTextSize(25);
-                textView.setGravity(Gravity.CENTER);
-
-                Animation animation = AnimationUtils.loadAnimation(this, R.anim.zoom_in);
-                animation.setStartOffset(((i + j) * 100) + 100);
-                textView.startAnimation(animation);
-
-                Animation animation2 = AnimationUtils.loadAnimation(this, R.anim.zoom_out_two);
-                animation2.setStartOffset(1500);
-                parentHint.startAnimation(animation2);
-
-                childLayout.addView(textView);
-                cellContainerLayout.addView(childLayout);
-                cellContainerLayout.addView(parentHint);
-                parentLayout.addView(cellContainerLayout);
-            }
-            parentLayout.setBackgroundColor(ContextCompat.getColor(this, globalStore.isDarkMode() ? R.color.cell_border : R.color.black));
-            gameBoard.addView(parentLayout);
-        }
-    }
-
-    private GradientDrawable createBorderDrawable(String background) {
-        GradientDrawable border2 = new GradientDrawable();
-        border2.setStroke(1, ContextCompat.getColor(this, R.color.cell_border));
-        border2.setColor(Color.parseColor(background));
-        return border2;
+        gameBoard.setBoardData(question, currentBoardState, answer, notes);
+        gameBoard.setHighlightSettings(
+                globalStore.getNumbersHighlight(),
+                globalStore.getRegionHighlight(),
+                globalStore.isHighLightNotes()
+        );
+        gameBoard.setSelectedCell(currSelectedCell.row, currSelectedCell.col);
+        gameBoard.setBoardHidden(false);
+        gameBoard.setOnCellClickListener(this::cellClicked);
     }
 
     private void cellClicked(int row, int col) {
         currSelectedCell.setPos(row, col);
-        int selectedBoxRow = row / 3;
-        int selectedBoxCol = col / 3;
-        int childCount = gameBoard.getChildCount();
-        LinearLayout rowLayout = (LinearLayout) gameBoard.getChildAt(row);
-        int colCount = rowLayout.getChildCount();
-        FrameLayout cellContainerLayout = (FrameLayout) rowLayout.getChildAt(col);
-        LinearLayout cellLayout = (LinearLayout) cellContainerLayout.getChildAt(0);
-        TextView textView = (TextView) cellLayout.getChildAt(0);
-        for (int i = 0; i < childCount; i++) {
-            LinearLayout rowLayout1 = (LinearLayout) gameBoard.getChildAt(i);
-            for (int j = 0; j < colCount; j++) {
-                int currBoxRow = i / 3;
-                int currBoxCol = j / 3;
-
-                FrameLayout cellContainerLayout1 = (FrameLayout) rowLayout1.getChildAt(j);
-                LinearLayout cellLayout1 = (LinearLayout) cellContainerLayout1.getChildAt(0);
-                String txt = textView.getText().toString();
-                if (globalStore.isHighLightNotes()) {
-                    LinearLayout parentHint = (LinearLayout) cellContainerLayout1.getChildAt(1);
-                    if (question[i][j] == 0 && prevSelectedNum != -1) {
-                        int rowIdx = (prevSelectedNum - 1) / 3;
-                        int colIdx = (prevSelectedNum - 1) % 3;
-                        LinearLayout r = (LinearLayout) parentHint.getChildAt(rowIdx);
-                        if (r != null) {
-                            TextView tv = (TextView) r.getChildAt(colIdx);
-                            tv.setTextColor(ContextCompat.getColor(this, R.color.gray));
-                            tv.setBackground(null);
-                        }
-                    }
-                    if (!txt.isEmpty() && question[i][j] == 0) {
-                        int idx = Integer.parseInt(txt) - 1;
-                        LinearLayout hintRow = (LinearLayout) parentHint.getChildAt(idx / 3);
-                        if (hintRow != null) {
-                            TextView hintCell = (TextView) hintRow.getChildAt(idx % 3);
-                            if (hintCell.getText().toString().equals(txt)) {
-                                hintCell.setTextColor(ContextCompat.getColor(this, R.color.fill_btn_text));
-                                hintCell.setBackgroundResource(R.drawable.btn_bg_solid);
-                            }
-                        }
-                    }
-                }
-                if (!txt.isEmpty() && currentBoardState[i][j] == Integer.parseInt(txt)) {
-                    if (globalStore.getNumbersHighlight()) {
-                        cellLayout1.setBackground(createBorderDrawable(String.format("#%08X", ContextCompat.getColor(this, R.color.highlight_number_bg))));
-                    } else {
-                        cellLayout1.setBackground(createBorderDrawable(String.format("#%08X", ContextCompat.getColor(this, R.color.cell_bg))));
-                    }
-                } else {
-                    if (globalStore.getRegionHighlight()) {
-                        if (selectedBoxRow == currBoxRow && selectedBoxCol == currBoxCol) {
-                            cellLayout1.setBackground(createBorderDrawable(String.format("#%08X", ContextCompat.getColor(this, R.color.highlight_cell_bg))));
-                        } else {
-                            cellLayout1.setBackground(createBorderDrawable(String.format("#%08X", ContextCompat.getColor(this, R.color.cell_bg))));
-                        }
-                        if (i == row || j == col) {
-                            cellLayout1.setBackground(createBorderDrawable(String.format("#%08X", ContextCompat.getColor(this, R.color.highlight_cell_bg))));
-                        }
-                    } else {
-                        cellLayout1.setBackground(createBorderDrawable(String.format("#%08X", ContextCompat.getColor(this, R.color.cell_bg))));
-                    }
-                }
-            }
-        }
         prevSelectedNum = currentBoardState[row][col] != 0 ? currentBoardState[row][col] : -1;
+        gameBoard.setSelectedCell(row, col);
         updateNumberRowUI();
-        cellLayout.setBackground(createBorderDrawable(String.format("#%08X", ContextCompat.getColor(this, R.color.selected_cell_bg))));
     }
 
     private void createNumberInputRow() {
@@ -418,45 +298,30 @@ public class GameActivity extends AppCompatActivity {
         int row = currSelectedCell.row;
         int col = currSelectedCell.col;
         if (isNotesEnabled && row != -1 && col != -1 && currentBoardState[row][col] == 0) {
-            LinearLayout selectedRow = (LinearLayout) gameBoard.getChildAt(row);
-            FrameLayout selectedCellContainer = (FrameLayout) selectedRow.getChildAt(col);
-            LinearLayout selectedCell = (LinearLayout) selectedCellContainer.getChildAt(1);
-            LinearLayout cellRow = (LinearLayout) selectedCell.getChildAt((num - 1) / 3);
-            TextView textView = (TextView) cellRow.getChildAt((num - 1) % 3);
-            if (textView.getText().toString().isEmpty() && Sudoku.isSafe(currentBoardState, row, col, num)) {
-                textView.setText(String.valueOf(num));
+            gameViewModel.pushUndoSnapshot();
+            if (notes[row][col][num - 1] == 0 && Sudoku.isSafe(currentBoardState, row, col, num)) {
                 notes[row][col][num - 1] = 1;
                 soundPlayer.playNotePlaced(this);
             } else {
                 notes[row][col][num - 1] = 0;
-                textView.setText("");
             }
+            gameBoard.invalidate();
             updateOngoingDb();
             updateNumberRowUI();
             return;
         }
         if (row == -1 || col == -1 || question[row][col] != 0 || currentBoardState[row][col] == num)
             return;
+        gameViewModel.pushUndoSnapshot();
         if (question[row][col] == 0) {
             currentBoardState[row][col] = num;
         }
-        LinearLayout selectedRow = (LinearLayout) gameBoard.getChildAt(row);
-        FrameLayout selectedCellContainer = (FrameLayout) selectedRow.getChildAt(col);
-        LinearLayout selectedCell = (LinearLayout) selectedCellContainer.getChildAt(0);
-        TextView textView = (TextView) selectedCell.getChildAt(0);
-        textView.setText(String.valueOf(num));
-
-        LinearLayout selectedNotesLayout = (LinearLayout) selectedCellContainer.getChildAt(1);
-        for (int i = 0; i < selectedNotesLayout.getChildCount(); i++) {
-            LinearLayout r = (LinearLayout) selectedNotesLayout.getChildAt(i);
-            for (int j = 0; j < r.getChildCount(); j++) {
-                TextView tv = (TextView) r.getChildAt(j);
-                tv.setText("");
-            }
+        for (int k = 0; k < Constants.GRID_SIZE; k++) {
+            notes[row][col][k] = 0;
         }
 
         if (!HelperFunctions.isSafe(row, col, num)) {
-            textView.setTextColor(ContextCompat.getColor(this, R.color.danger));
+            gameBoard.invalidate();
             mistakes++;
             soundPlayer.playInvalid(this);
             globalStore.setMistakes(mistakes);
@@ -473,7 +338,6 @@ public class GameActivity extends AppCompatActivity {
                 removeNotes(num);
             }
             cellClicked(row, col);
-            textView.setTextColor(ContextCompat.getColor(this, R.color.colorPrimary));
             numberCounts.put(num, numberCounts.getOrDefault(num, 0) + 1);
             if (isGameCompleted()) {
                 onGameComplete();
@@ -517,6 +381,7 @@ public class GameActivity extends AppCompatActivity {
             return;
         }
 
+        gameViewModel.pushUndoSnapshot();
         soundPlayer.playErase(this);
         if (currentBoardState[row][col] == answer[row][col]) {
             numberCounts.put(currentBoardState[row][col], numberCounts.get(currentBoardState[row][col]) - 1);
@@ -530,20 +395,10 @@ public class GameActivity extends AppCompatActivity {
             tv1.setText(String.valueOf(9 - numberCounts.get(currentBoardState[row][col])));
         }
         currentBoardState[row][col] = 0;
-        LinearLayout selectedRow = (LinearLayout) gameBoard.getChildAt(row);
-        FrameLayout selectedCellContainer = (FrameLayout) selectedRow.getChildAt(col);
-        LinearLayout selectedCell = (LinearLayout) selectedCellContainer.getChildAt(0);
-        TextView textView = (TextView) selectedCell.getChildAt(0);
-        textView.setText("");
-        LinearLayout selectedNotesLayout = (LinearLayout) selectedCellContainer.getChildAt(1);
-        for (int i = 0; i < selectedNotesLayout.getChildCount(); i++) {
-            LinearLayout r = (LinearLayout) selectedNotesLayout.getChildAt(i);
-            for (int j = 0; j < r.getChildCount(); j++) {
-                TextView tv = (TextView) r.getChildAt(j);
-                tv.setText("");
-                notes[row][col][i * Constants.BOX_SIZE + j] = 0;
-            }
+        for (int k = 0; k < Constants.GRID_SIZE; k++) {
+            notes[row][col][k] = 0;
         }
+        gameBoard.invalidate();
         updateNumberRowUI();
         updateOngoingDb();
     }
@@ -565,22 +420,13 @@ public class GameActivity extends AppCompatActivity {
         int idx = (int) (Math.floor(Math.random() * zeroList.size()));
         int row = zeroList.get(idx)[0];
         int col = zeroList.get(idx)[1];
+        gameViewModel.pushUndoSnapshot();
         currentBoardState[row][col] = answer[row][col];
         globalStore.setCurrentBoardState(currentBoardState);
-        LinearLayout boardRow = (LinearLayout) gameBoard.getChildAt(row);
-        FrameLayout boardCellContainer = (FrameLayout) boardRow.getChildAt(col);
-        LinearLayout boardCell = (LinearLayout) boardCellContainer.getChildAt(0);
-        TextView textView = (TextView) boardCell.getChildAt(0);
-        textView.setText(String.valueOf(answer[row][col]));
-        LinearLayout selectedNotesLayout = (LinearLayout) boardCellContainer.getChildAt(1);
-        for (int i = 0; i < selectedNotesLayout.getChildCount(); i++) {
-            LinearLayout r = (LinearLayout) selectedNotesLayout.getChildAt(i);
-            for (int j = 0; j < r.getChildCount(); j++) {
-                TextView tv = (TextView) r.getChildAt(j);
-                tv.setText("");
-                notes[row][col][i * Constants.BOX_SIZE + j] = 0;
-            }
+        for (int k = 0; k < Constants.GRID_SIZE; k++) {
+            notes[row][col][k] = 0;
         }
+        gameBoard.invalidate();
         int tempR = currSelectedCell.row;
         int tempC = currSelectedCell.col;
         currSelectedCell.setPos(row, col);
@@ -738,44 +584,56 @@ public class GameActivity extends AppCompatActivity {
         globalStore.setPaused(false);
         isPopupOpened = false;
         pauseResumeIcon.setImageResource(R.drawable.ic_pause);
-        int childCount = gameBoard.getChildCount();
-        for (int i = 0; i < childCount; i++) {
-            LinearLayout rowLayout = (LinearLayout) gameBoard.getChildAt(i);
-            int colCount = rowLayout.getChildCount();
-            for (int j = 0; j < colCount; j++) {
-                FrameLayout containerLayout = (FrameLayout) rowLayout.getChildAt(j);
-                LinearLayout cellLayout = (LinearLayout) containerLayout.getChildAt(0);
-                cellLayout.getChildAt(0).setVisibility(View.VISIBLE);
-                containerLayout.getChildAt(1).setVisibility(View.VISIBLE);
+        gameBoard.setBoardHidden(false);
+    }
+
+    private void undoClicked() {
+        if (globalStore.isPaused() || isGameOver || !gameViewModel.undo()) {
+            return;
+        }
+        soundPlayer.playButtonClick(this);
+        prevSelectedNum = gameViewModel.getPrevSelectedNum();
+        gameBoard.setBoardData(question, currentBoardState, answer, notes);
+        gameBoard.setSelectedCell(currSelectedCell.row, currSelectedCell.col);
+        refreshNumberRow();
+        updateNumberRowUI();
+        updateOngoingDb();
+    }
+
+    private void refreshNumberRow() {
+        for (int i = 0; i < 9; i++) {
+            int count = numberCounts.getOrDefault(i + 1, 0);
+            LinearLayout ll = (LinearLayout) numberRow.getChildAt(i);
+            TextView tv = (TextView) ll.getChildAt(0);
+            TextView tv1 = (TextView) ll.getChildAt(1);
+            if (count >= 9) {
+                ll.setClickable(false);
+                tv.setText("");
+                tv1.setText("");
+                ll.setBackground(null);
+            } else {
+                tv.setText(String.valueOf(i + 1));
+                ll.setClickable(true);
+                tv1.setText(String.valueOf(9 - count));
+                ll.setBackgroundResource(R.drawable.number_bg);
             }
         }
     }
 
     private void restartGame() {
         startNewGame.restartGame();
-        timer = globalStore.getTimer();
-        currentBoardState = globalStore.getCurrentBoardState();
-        mistakes = globalStore.getMistakes();
-        notes = globalStore.getNotes();
+        gameViewModel.reloadAfterRestart();
+        timer = gameViewModel.getTimer();
+        currentBoardState = gameViewModel.getCurrentBoardState();
+        mistakes = gameViewModel.getMistakes();
+        notes = gameViewModel.getNotes();
 
         String mistakeString = "Mistake: " + mistakes + "/" + globalStore.getMistakeLimit();
         gameMistakes.setText(mistakeString);
         gameTimer.setText(HelperFunctions.timerToString(timer));
         globalStore.setPaused(false);
-        gameBoard.removeAllViews();
         generateGameBoard();
-        countNumbers();
-        for (int i = 0; i < 9; i++) {
-            if (numberCounts.get(i + 1) < 9) {
-                LinearLayout ll = (LinearLayout) numberRow.getChildAt(i);
-                TextView tv = (TextView) ll.getChildAt(0);
-                TextView tv1 = (TextView) ll.getChildAt(1);
-                tv.setText(String.valueOf(i + 1));
-                ll.setClickable(true);
-                tv1.setText((9 - numberCounts.get(i + 1)) + "");
-                ll.setBackgroundResource(R.drawable.number_bg);
-            }
-        }
+        refreshNumberRow();
     }
 
     private void gameOver() {
@@ -792,7 +650,7 @@ public class GameActivity extends AppCompatActivity {
         popupWindow.showAtLocation(gameBoard, Gravity.CENTER, 0, 0);
 
         TextView gameOverMessage = popupView.findViewById(R.id.tv_game_over_message);
-        String msg = "You lost the game because you made" + globalStore.getMistakeLimit() + "mistakes";
+        String msg = getString(R.string.game_over_message, globalStore.getMistakeLimit());
         gameOverMessage.setText(msg);
         LinearLayout restartGame = popupView.findViewById(R.id.ll_game_over_restart);
         restartGame.setOnClickListener(v -> {
@@ -810,17 +668,7 @@ public class GameActivity extends AppCompatActivity {
     }
 
     private void hideBoard() {
-        int childCount = gameBoard.getChildCount();
-        for (int i = 0; i < childCount; i++) {
-            LinearLayout rowLayout = (LinearLayout) gameBoard.getChildAt(i);
-            int colCount = rowLayout.getChildCount();
-            for (int j = 0; j < colCount; j++) {
-                FrameLayout containerLayout = (FrameLayout) rowLayout.getChildAt(j);
-                LinearLayout cellLayout = (LinearLayout) containerLayout.getChildAt(0);
-                cellLayout.getChildAt(0).setVisibility(View.GONE);
-                containerLayout.getChildAt(1).setVisibility(View.GONE);
-            }
-        }
+        gameBoard.setBoardHidden(true);
     }
 
     private void countNumbers() {
@@ -925,41 +773,16 @@ public class GameActivity extends AppCompatActivity {
         int numCol = (num - 1) % 3;
 
 
-        LinearLayout boardRow = (LinearLayout) gameBoard.getChildAt(r);
         for (int i = 0; i < Constants.GRID_SIZE; i++) {
-            FrameLayout container = (FrameLayout) boardRow.getChildAt(i);
-            LinearLayout notesLayout = (LinearLayout) container.getChildAt(1);
-            if (notesLayout.getChildCount() > 0) {
-                LinearLayout notesRow = (LinearLayout) notesLayout.getChildAt(numRow);
-                TextView textView = (TextView) notesRow.getChildAt(numCol);
-                textView.setText("");
-                notes[r][i][num - 1] = 0;
-            }
-        }
-        for (int i = 0; i < Constants.GRID_SIZE; i++) {
-            LinearLayout bRow = (LinearLayout) gameBoard.getChildAt(i);
-            FrameLayout container = (FrameLayout) bRow.getChildAt(c);
-            LinearLayout notesLayout = (LinearLayout) container.getChildAt(1);
-            if (notesLayout.getChildCount() > 0) {
-                LinearLayout notesRow = (LinearLayout) notesLayout.getChildAt(numRow);
-                TextView textView = (TextView) notesRow.getChildAt(numCol);
-                textView.setText("");
-                notes[i][c][num - 1] = 0;
-            }
+            notes[r][i][num - 1] = 0;
+            notes[i][c][num - 1] = 0;
         }
         for (int i = boxRow * 3; i < boxRow * 3 + 3; i++) {
-            LinearLayout bRow = (LinearLayout) gameBoard.getChildAt(i);
             for (int j = boxCol * 3; j < boxCol * 3 + 3; j++) {
-                FrameLayout container = (FrameLayout) bRow.getChildAt(j);
-                LinearLayout notesLayout = (LinearLayout) container.getChildAt(1);
-                if (notesLayout.getChildCount() > 0) {
-                    LinearLayout notesRow = (LinearLayout) notesLayout.getChildAt(numRow);
-                    TextView textView = (TextView) notesRow.getChildAt(numCol);
-                    textView.setText("");
-                    notes[i][j][num - 1] = 0;
-                }
+                notes[i][j][num - 1] = 0;
             }
         }
+        gameBoard.invalidate();
         updateOngoingDb();
     }
 
@@ -974,27 +797,10 @@ public class GameActivity extends AppCompatActivity {
         editor.apply();
         advanceNoteCountText.setText(String.valueOf((int) advanceNoteCount));
 
+        gameViewModel.pushUndoSnapshot();
         notes = HelperFunctions.generateAdvanceNote(currentBoardState);
         globalStore.setNotes(notes);
-        for (int i = 0; i < currentBoardState.length; i++) {
-            LinearLayout rowLayout = (LinearLayout) gameBoard.getChildAt(i);
-            for (int j = 0; j < currentBoardState[0].length; j++) {
-                if (currentBoardState[i][j] != 0) continue;
-                FrameLayout containerLayout = (FrameLayout) rowLayout.getChildAt(j);
-                LinearLayout notesLayout = (LinearLayout) containerLayout.getChildAt(1);
-                for (int k = 0; k < 9; k++) {
-                    int nR = k / 3;
-                    int nC = k % 3;
-                    LinearLayout notesRow = (LinearLayout) notesLayout.getChildAt(nR);
-                    TextView textView = (TextView) notesRow.getChildAt(nC);
-                    if (notes[i][j][k] == 1) {
-                        textView.setText(String.valueOf(k + 1));
-                    } else {
-                        textView.setText("");
-                    }
-                }
-            }
-        }
+        gameBoard.setBoardData(question, currentBoardState, answer, notes);
         updateOngoingDb();
     }
 
@@ -1005,7 +811,6 @@ public class GameActivity extends AppCompatActivity {
         return -1;
     }
 
-    //    For testing purpose
     private void autoComplete() {
         for (int i = 0; i < 9; i++) {
             for (int j = 0; j < 9; j++) {

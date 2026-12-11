@@ -126,13 +126,11 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <LinearLayout
-                android:id="@+id/ll_game_board"
+            <com.sougata.sudoku.SudokuBoardView
+                android:id="@+id/sudoku_board_view"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/border"
-                android:orientation="vertical" />
+                android:layout_marginTop="10dp" />
 
         </LinearLayout>
 
@@ -149,6 +147,32 @@
                 android:layout_height="wrap_content"
                 android:baselineAligned="false"
                 android:orientation="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/ll_undo"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:paddingVertical="5dp">
+
+                    <ImageView
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/game_board_icon_size"
+                        android:layout_marginBottom="7dp"
+                        android:contentDescription="@string/undo"
+                        android:src="@drawable/ic_undo"
+                        app:tint="@color/game_board_icon_tint" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/undo"
+                        android:textAlignment="center"
+                        android:textColor="@color/game_board_icon_tint"
+                        android:textSize="15sp" />
+
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/ll_erase"

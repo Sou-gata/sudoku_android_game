@@ -6,6 +6,7 @@
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+.idea
 .DS_Store
 /build
 /captures
@@ -19,3 +20,4 @@
 /app/release/output-metadata.json
 
 /app/build
+local.properties

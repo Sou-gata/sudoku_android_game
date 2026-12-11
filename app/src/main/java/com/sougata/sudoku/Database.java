@@ -15,7 +15,7 @@ import java.util.Calendar;
 
 public class Database extends SQLiteOpenHelper {
     public static final String DB_NAME = "sudoku_sougata";
-    public static final int DB_VERSION = 1;
+    public static final int DB_VERSION = 2;
 
     public Database(@Nullable Context context) {
         super(context, DB_NAME, null, DB_VERSION);
@@ -43,13 +43,21 @@ public class Database extends SQLiteOpenHelper {
                 ")");
         db.execSQL("CREATE TABLE failed(id INTEGER PRIMARY KEY AUTOINCREMENT, difficulty_name TEXT, level INTEGER, type TEXT DEFAULT 'match')");
         db.execSQL("CREATE TABLE medals(id INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT, event_name TEXT, medal_name TEXT, medal_url TEXT, created_at INTEGER)");
+        createIndexes(db);
+    }
+
+    private void createIndexes(SQLiteDatabase db) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_games_type_completed ON games(type, is_completed)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_games_date ON games(date)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_games_difficulty ON games(difficulty_name)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_games_event_id ON games(event_id)");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int i, int i1) {
-        db.execSQL("DROP TABLE IF EXISTS games");
-        db.execSQL("DROP TABLE IF EXISTS failed");
-        db.execSQL("DROP TABLE IF EXISTS medals");
+    public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) {
+            createIndexes(db);
+        }
     }
 
     public long addNewGame(String level, int difficulty, String difficulty_name, int timer, String current_board_state, String question, String answer, String hints, int mistakes, String type, long date, String notes, String eventId) {
@@ -141,10 +149,10 @@ public class Database extends SQLiteOpenHelper {
 
     public int getEventCompletedLevel(String eventId) {
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT MAX(level) FROM games WHERE event_id=? AND is_completed=?", new String[]{eventId, "1"});
-        if (cursor.getCount() > 0) {
-            cursor.moveToFirst();
-            return cursor.getInt(0);
+        try (Cursor cursor = db.rawQuery("SELECT MAX(level) FROM games WHERE event_id=? AND is_completed=?", new String[]{eventId, "1"})) {
+            if (cursor.moveToFirst()) {
+                return cursor.getInt(0);
+            }
         }
         return 0;
     }

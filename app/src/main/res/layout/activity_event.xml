@@ -78,12 +78,14 @@
                 android:layout_width="250dp"
                 android:layout_height="60dp"
                 android:background="@drawable/event_timer_bg"
+                android:elevation="4dp"
                 android:gravity="center"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
                 android:text="@string/event_timer_placeholder"
                 android:textColor="@color/black"
-                android:textSize="18sp" />
+                android:textSize="18sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
@@ -104,6 +106,7 @@
             android:layout_height="wrap_content"
             android:background="@drawable/event_button_bg"
             android:textColor="#FFCE6161"
+            android:textSize="16sp"
             android:textStyle="bold"
             app:backgroundTint="@null" />
     </LinearLayout>

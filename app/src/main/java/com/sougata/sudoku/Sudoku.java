@@ -97,21 +97,81 @@ public class Sudoku {
         for (int num : numberList) {
             if (isSafe(grid, row, col, num)) {
                 grid[row][col] = num;
-                if (isGridFull(grid)) {
+                if (sudokuCreate(grid)) {
                     return true;
-                } else {
-                    if (sudokuCreate(grid)) {
-                        return true;
-                    }
                 }
                 grid[row][col] = Constants.UNASSIGNED;
             }
         }
-        return isGridFull(grid);
+        return false;
     }
 
-    private int rand() {
-        return (int) Math.floor(Math.random() * Constants.GRID_SIZE);
+    /**
+     * Counts solutions up to {@code limit} using MRV cell selection for fast pruning.
+     */
+    private int countSolutions(int[][] grid, int limit) {
+        int bestRow = -1;
+        int bestCol = -1;
+        int bestCount = Constants.GRID_SIZE + 1;
+
+        for (int row = 0; row < Constants.GRID_SIZE; row++) {
+            for (int col = 0; col < Constants.GRID_SIZE; col++) {
+                if (grid[row][col] == Constants.UNASSIGNED) {
+                    int candidates = 0;
+                    for (int num = 1; num <= Constants.GRID_SIZE; num++) {
+                        if (isSafe(grid, row, col, num)) {
+                            candidates++;
+                        }
+                    }
+                    if (candidates == 0) {
+                        return 0;
+                    }
+                    if (candidates < bestCount) {
+                        bestCount = candidates;
+                        bestRow = row;
+                        bestCol = col;
+                        if (bestCount == 1) {
+                            break;
+                        }
+                    }
+                }
+            }
+            if (bestCount == 1) {
+                break;
+            }
+        }
+
+        if (bestRow == -1) {
+            return 1;
+        }
+
+        int count = 0;
+        for (int num = 1; num <= Constants.GRID_SIZE; num++) {
+            if (isSafe(grid, bestRow, bestCol, num)) {
+                grid[bestRow][bestCol] = num;
+                count += countSolutions(grid, limit - count);
+                grid[bestRow][bestCol] = Constants.UNASSIGNED;
+                if (count >= limit) {
+                    return count;
+                }
+            }
+        }
+        return count;
+    }
+
+    private int[] shuffledCellIndices() {
+        int totalCells = Constants.GRID_SIZE * Constants.GRID_SIZE;
+        int[] indices = new int[totalCells];
+        for (int i = 0; i < totalCells; i++) {
+            indices[i] = i;
+        }
+        for (int i = totalCells - 1; i > 0; i--) {
+            int randIndex = (int) (Math.random() * (i + 1));
+            int temp = indices[i];
+            indices[i] = indices[randIndex];
+            indices[randIndex] = temp;
+        }
+        return indices;
     }
 
     private int[][] removeCells(int[][] grid, int level) {
@@ -119,16 +179,22 @@ public class Sudoku {
         for (int i = 0; i < grid.length; i++) {
             System.arraycopy(grid[i], 0, res[i], 0, grid[0].length);
         }
-        int attempts = level;
-        while (attempts > 0) {
-            int row = rand();
-            int col = rand();
-            while (res[row][col] == 0) {
-                row = rand();
-                col = rand();
+        // A 9x9 Sudoku requires at least 17 clues (at most 64 removed cells) for a unique solution.
+        int targetRemovals = Math.min(level, Constants.GRID_SIZE * Constants.GRID_SIZE - 17);
+        int removed = 0;
+        for (int idx : shuffledCellIndices()) {
+            if (removed >= targetRemovals) {
+                break;
             }
+            int row = idx / Constants.GRID_SIZE;
+            int col = idx % Constants.GRID_SIZE;
+            int backup = res[row][col];
             res[row][col] = Constants.UNASSIGNED;
-            attempts--;
+            if (countSolutions(res, 2) == 1) {
+                removed++;
+            } else {
+                res[row][col] = backup;
+            }
         }
         return res;
     }

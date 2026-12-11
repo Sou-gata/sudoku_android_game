@@ -116,15 +116,15 @@ public class CalendarDayAdapter extends BaseAdapter {
 
     private ArrayList<String> getDateList() {
         ArrayList<String> dateList = new ArrayList<>();
-        Cursor cursor = db.getDailyMatch(globalStore.getMonth(), globalStore.getYear());
-        if (cursor.getCount() != 0) {
-            cursor.moveToFirst();
-            do {
-                long d = cursor.getLong(1);
-                Calendar c = Calendar.getInstance();
-                c.setTimeInMillis(d);
-                dateList.add(String.valueOf(c.get(Calendar.DATE)));
-            } while (cursor.moveToNext());
+        try (Cursor cursor = db.getDailyMatch(globalStore.getMonth(), globalStore.getYear())) {
+            if (cursor.moveToFirst()) {
+                do {
+                    long d = cursor.getLong(1);
+                    Calendar c = Calendar.getInstance();
+                    c.setTimeInMillis(d);
+                    dateList.add(String.valueOf(c.get(Calendar.DATE)));
+                } while (cursor.moveToNext());
+            }
         }
         globalStore.setDailyCompleted(dateList.size());
         return dateList;
@@ -138,13 +138,27 @@ public class CalendarDayAdapter extends BaseAdapter {
         calendar.set(Calendar.MONTH, month);
         calendar.set(Calendar.DATE, day);
         Intent intent = new Intent(context, GameActivity.class);
-        Cursor cursor = db.getDailyMatch(calendar.getTimeInMillis());
-        if (cursor.getCount() > 0) {
-            cursor.moveToFirst();
-            int isCompleted = cursor.getInt(11);
-            globalStore.setId(cursor.getLong(0));
-            globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(cursor.getString(6)));
-
+        boolean hasMatch = false;
+        int isCompleted = 0;
+        String boardStr = null;
+        String solutionStr = null;
+        String difficultyName = null;
+        int difficulty = 0;
+        int currentLevel = 0;
+        try (Cursor cursor = db.getDailyMatch(calendar.getTimeInMillis())) {
+            if (cursor.moveToFirst()) {
+                hasMatch = true;
+                isCompleted = cursor.getInt(11);
+                globalStore.setId(cursor.getLong(0));
+                boardStr = cursor.getString(6);
+                solutionStr = cursor.getString(7);
+                difficultyName = cursor.getString(3);
+                difficulty = cursor.getInt(2);
+                currentLevel = cursor.getInt(1);
+                globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(boardStr));
+            }
+        }
+        if (hasMatch) {
             intent.putExtra("date", calendar.get(Calendar.DATE));
 
             BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(context);
@@ -155,19 +169,25 @@ public class CalendarDayAdapter extends BaseAdapter {
             TextView continueTxt = v.findViewById(R.id.tv_bs_continue);
             TextView restart = v.findViewById(R.id.tv_bs_restart);
 
+            final String finalBoardStr = boardStr;
+            final String finalSolutionStr = solutionStr;
+            final String finalDifficultyName = difficultyName;
+            final int finalDifficulty = difficulty;
+            final int finalCurrentLevel = currentLevel;
             restart.setOnClickListener(view2 -> {
-                db.restartGame(globalStore.getId(), cursor.getString(6));
+                db.restartGame(globalStore.getId(), finalBoardStr);
                 globalStore.setTimer(0);
                 globalStore.setMistakes(0);
-                globalStore.setBoard(HelperFunctions.parseTwoDimArray(cursor.getString(6)));
-                globalStore.setSolution(HelperFunctions.parseTwoDimArray(cursor.getString(7)));
-                globalStore.setDifficultyName(cursor.getString(3));
-                globalStore.setDifficulty(cursor.getInt(2));
-                globalStore.setCurrentLevel(cursor.getInt(1));
+                globalStore.setBoard(HelperFunctions.parseTwoDimArray(finalBoardStr));
+                globalStore.setSolution(HelperFunctions.parseTwoDimArray(finalSolutionStr));
+                globalStore.setDifficultyName(finalDifficultyName);
+                globalStore.setDifficulty(finalDifficulty);
+                globalStore.setCurrentLevel(finalCurrentLevel);
                 globalStore.setType(Constants.TYPES[1]);
                 globalStore.setDay(day);
                 globalStore.setNotes(new int[9][9][9]);
                 bottomSheetDialog.cancel();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 context.startActivity(intent);
             });
             if (isCompleted == 0) {
@@ -175,6 +195,7 @@ public class CalendarDayAdapter extends BaseAdapter {
                 continueTxt.setOnClickListener(view2 -> {
                     new StartNewGame(context).createDailyGame(day);
                     bottomSheetDialog.cancel();
+                    intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                     context.startActivity(intent);
                 });
             } else {
@@ -186,6 +207,7 @@ public class CalendarDayAdapter extends BaseAdapter {
         } else {
             new StartNewGame(context).createDailyGame(day);
             intent.putExtra("date", day);
+            intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
             context.startActivity(intent);
             if (context instanceof Activity) {
                 ((Activity) context).overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);

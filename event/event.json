@@ -9,8 +9,8 @@
         "lock_color": "#FFFE903A",
         "banner_bg_color": "#FFFFECD6"
     },
-    "start_date": 1746426600000,
-    "end_date": 1748586600000,
+    "start_date": 1796927400000,
+    "end_date": 1797791400000,
     "assets": {
         "large_icon": "https://raw.githubusercontent.com/Sou-gata/sudoku_android_game/refs/heads/main/event/images/banner_icon_002.png",
         "activity_background": "https://raw.githubusercontent.com/Sou-gata/sudoku_android_game/refs/heads/main/event/images/bg_checkpoint_002.jpg",

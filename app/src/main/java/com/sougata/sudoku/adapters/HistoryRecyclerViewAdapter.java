@@ -104,29 +104,30 @@ public class HistoryRecyclerViewAdapter extends RecyclerView.Adapter<HistoryRecy
     }
 
     private void startGame(long id) {
-        Cursor cursor = db.getGameById(id);
-        if (cursor.getCount() == 0) return;
-        cursor.moveToFirst();
-        globalStore.setId(id);
-        globalStore.setCurrentLevel(cursor.getInt(1));
-        globalStore.setDifficulty(cursor.getInt(2));
-        globalStore.setDifficultyName(cursor.getString(3));
-        globalStore.setTimer(0);
-        globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(cursor.getString(6)));
-        globalStore.setBoard(HelperFunctions.parseTwoDimArray(cursor.getString(6)));
-        globalStore.setSolution(HelperFunctions.parseTwoDimArray(cursor.getString(7)));
-        globalStore.setHints(0);
-        globalStore.setMistakes(0);
-        globalStore.setType(cursor.getString(10));
-        globalStore.setPaused(false);
+        try (Cursor cursor = db.getGameById(id)) {
+            if (!cursor.moveToFirst()) return;
+            globalStore.setId(id);
+            globalStore.setCurrentLevel(cursor.getInt(1));
+            globalStore.setDifficulty(cursor.getInt(2));
+            globalStore.setDifficultyName(cursor.getString(3));
+            globalStore.setTimer(0);
+            globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(cursor.getString(6)));
+            globalStore.setBoard(HelperFunctions.parseTwoDimArray(cursor.getString(6)));
+            globalStore.setSolution(HelperFunctions.parseTwoDimArray(cursor.getString(7)));
+            globalStore.setHints(0);
+            globalStore.setMistakes(0);
+            globalStore.setType(cursor.getString(10));
+            globalStore.setPaused(false);
 
-        Calendar c = Calendar.getInstance();
-        c.setTimeInMillis(cursor.getLong(12));
-        globalStore.setDay(c.get(Calendar.DAY_OF_MONTH));
-        globalStore.setMonth(c.get(Calendar.MONTH));
-        globalStore.setYear(c.get(Calendar.YEAR));
+            Calendar c = Calendar.getInstance();
+            c.setTimeInMillis(cursor.getLong(12));
+            globalStore.setDay(c.get(Calendar.DAY_OF_MONTH));
+            globalStore.setMonth(c.get(Calendar.MONTH));
+            globalStore.setYear(c.get(Calendar.YEAR));
+        }
 
         Intent intent = new Intent(this.context, GameActivity.class);
+        intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
         if (globalStore.getType().equals(Constants.TYPES[1])) {
             intent.putExtra("date", globalStore.getDay());
         }

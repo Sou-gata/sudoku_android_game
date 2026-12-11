@@ -87,11 +87,13 @@ public class GlobalStore {
     }
 
     public void emptyCurrentState() {
-        for (int i = 0; i < 9; i++) {
-            for (int j = 0; j < 9; j++) {
-                currentBoardState[i][j] = 0;
-                board[i][j] = 0;
-                solution[i][j] = 0;
+        if (currentBoardState != null && board != null && solution != null) {
+            for (int i = 0; i < 9; i++) {
+                for (int j = 0; j < 9; j++) {
+                    currentBoardState[i][j] = 0;
+                    board[i][j] = 0;
+                    solution[i][j] = 0;
+                }
             }
         }
         mistakes = 0;

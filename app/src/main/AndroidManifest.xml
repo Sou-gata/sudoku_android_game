@@ -15,32 +15,31 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Sudoku"
-        android:usesCleartextTraffic="true"
         tools:targetApi="31">
         <activity
             android:name=".activities.EventActivity"
-            android:exported="true" />
+            android:exported="false" />
         <activity
             android:name=".activities.AwardsActivity"
-            android:exported="true" />
+            android:exported="false" />
         <activity
             android:name=".activities.StrategyActivity"
             android:exported="false" />
         <activity
             android:name=".activities.StrategiesActivity"
-            android:exported="true" />
+            android:exported="false" />
         <activity
             android:name=".activities.HistoryActivity"
-            android:exported="true" />
+            android:exported="false" />
         <activity
             android:name=".activities.StatisticsActivity"
-            android:exported="true" />
+            android:exported="false" />
         <activity
             android:name=".activities.PlayGuideActivity"
-            android:exported="true" />
+            android:exported="false" />
         <activity
             android:name=".activities.SettingsActivity"
-            android:exported="true" />
+            android:exported="false" />
         <activity
             android:name=".activities.SplashScreenActivity"
             android:exported="true">
@@ -52,7 +51,7 @@
         </activity>
         <activity
             android:name=".activities.HomeActivity"
-            android:exported="true" />
+            android:exported="false" />
         <activity
             android:name=".activities.GameCompleteActivity"
             android:exported="false" />

@@ -60,8 +60,7 @@ public class GameCompleteActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
-        View decorView = getWindow().getDecorView();
-        decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
+        HelperFunctions.enableImmersiveMode(this);
 
         setContentView(R.layout.activity_game_complete);
 
@@ -95,26 +94,31 @@ public class GameCompleteActivity extends AppCompatActivity {
             Intent intent = new Intent(GameCompleteActivity.this, GameActivity.class);
             bs_difficulty_easy.setOnClickListener(view2 -> {
                 startNewGame.createEasyGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
             bs_difficulty_medium.setOnClickListener(view2 -> {
                 startNewGame.createMediumGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
             bs_difficulty_hard.setOnClickListener(view2 -> {
                 startNewGame.createHardGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
             bs_difficulty_expert.setOnClickListener(view2 -> {
                 startNewGame.createExpertGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
             bs_difficulty_nightmare.setOnClickListener(view2 -> {
                 startNewGame.createNightmareGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
@@ -158,17 +162,18 @@ public class GameCompleteActivity extends AppCompatActivity {
     }
 
     public void loadData() {
-        Cursor cursor = db.getCompleted(globalStore.getDifficultyName(), globalStore.getType());
         int minTimer = Integer.MAX_VALUE;
-        if (cursor.getCount() == 0) {
-            minTimer = globalStore.getTimer();
-        } else {
-            cursor.moveToFirst();
-            while (!cursor.isAfterLast()) {
-                if (minTimer > cursor.getInt(4)) {
-                    minTimer = cursor.getInt(4);
+        try (Cursor cursor = db.getCompleted(globalStore.getDifficultyName(), globalStore.getType())) {
+            if (cursor.getCount() == 0) {
+                minTimer = globalStore.getTimer();
+            } else {
+                cursor.moveToFirst();
+                while (!cursor.isAfterLast()) {
+                    if (minTimer > cursor.getInt(4)) {
+                        minTimer = cursor.getInt(4);
+                    }
+                    cursor.moveToNext();
                 }
-                cursor.moveToNext();
             }
         }
         gameDifficulty.setText(globalStore.getDifficultyName());

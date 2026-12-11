@@ -4,9 +4,5 @@
     <corners
         android:topLeftRadius="20dp"
         android:topRightRadius="20dp" />
-    <gradient
-        android:angle="45"
-        android:endColor="#2966e2"
-        android:startColor="#5b91fe"
-        android:type="linear" />
+    <solid android:color="@color/colorPrimary" />
 </shape>

@@ -86,26 +86,30 @@ public class StartNewGame {
         c.set(Calendar.MONTH, globalStore.getMonth());
         c.set(Calendar.YEAR, globalStore.getYear());
 
-        Cursor cursor = null;
+        Cursor queryCursor = null;
         if (globalStore.getType().equals(Constants.TYPES[1])) {
-            cursor = db.getDailyMatch(c.getTimeInMillis());
+            queryCursor = db.getDailyMatch(c.getTimeInMillis());
         } else if (!eventId.isEmpty()) {
-            cursor = db.getEventDetails(globalStore.getCurrentLevel(), eventId);
+            queryCursor = db.getEventDetails(globalStore.getCurrentLevel(), eventId);
         }
-        if (cursor != null && (globalStore.getType().equals(Constants.TYPES[1]) || !eventId.isEmpty()) && cursor.getCount() > 0) {
-            cursor.moveToFirst();
-            globalStore.setId(cursor.getLong(0));
-            globalStore.setCurrentLevel(cursor.getInt(1));
-            globalStore.setDifficulty(cursor.getInt(2));
-            globalStore.setDifficultyName(cursor.getString(3));
-            globalStore.setTimer(cursor.getInt(4));
-            globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(cursor.getString(5)));
-            globalStore.setBoard(HelperFunctions.parseTwoDimArray(cursor.getString(6)));
-            globalStore.setSolution(HelperFunctions.parseTwoDimArray(cursor.getString(7)));
-            globalStore.setMistakes(cursor.getInt(9));
-            if (cursor.getString(14).equals("0")) globalStore.setNotes(new int[9][9][9]);
-            else globalStore.setNotes(HelperFunctions.parseThreeDimArr(cursor.getString(14)));
-            return;
+        if (queryCursor != null) {
+            try (Cursor cursor = queryCursor) {
+                if ((globalStore.getType().equals(Constants.TYPES[1]) || !eventId.isEmpty()) && cursor.getCount() > 0) {
+                    cursor.moveToFirst();
+                    globalStore.setId(cursor.getLong(0));
+                    globalStore.setCurrentLevel(cursor.getInt(1));
+                    globalStore.setDifficulty(cursor.getInt(2));
+                    globalStore.setDifficultyName(cursor.getString(3));
+                    globalStore.setTimer(cursor.getInt(4));
+                    globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(cursor.getString(5)));
+                    globalStore.setBoard(HelperFunctions.parseTwoDimArray(cursor.getString(6)));
+                    globalStore.setSolution(HelperFunctions.parseTwoDimArray(cursor.getString(7)));
+                    globalStore.setMistakes(cursor.getInt(9));
+                    if (cursor.getString(14).equals("0")) globalStore.setNotes(new int[9][9][9]);
+                    else globalStore.setNotes(HelperFunctions.parseThreeDimArr(cursor.getString(14)));
+                    return;
+                }
+            }
         }
         if (eventId.isEmpty()) {
             Sudoku sudoku = new Sudoku(globalStore.getDifficulty());
@@ -119,10 +123,11 @@ public class StartNewGame {
             globalStore.setSolution(questionAnswer.answer);
             globalStore.setCurrentBoardState(currentBoardState);
         }
-        cursor = db.getCompleted(globalStore.getDifficultyName(), globalStore.getType());
         if (eventId.isEmpty()) {
-            int lvl = cursor.getCount();
-            globalStore.setCurrentLevel(lvl + 1);
+            try (Cursor cursor = db.getCompleted(globalStore.getDifficultyName(), globalStore.getType())) {
+                int lvl = cursor.getCount();
+                globalStore.setCurrentLevel(lvl + 1);
+            }
         }
         globalStore.setMistakes(0);
         globalStore.setTimer(0);

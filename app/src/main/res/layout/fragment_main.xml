@@ -75,8 +75,8 @@
                 android:layout_marginEnd="20dp"
                 android:backgroundTint="@color/white"
                 android:visibility="visible"
-                app:cardCornerRadius="10dp"
-                app:cardElevation="5dp">
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -96,10 +96,11 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Daily Challange"
+                        android:text="@string/daily_challenge"
                         android:textAlignment="center"
                         android:textColor="@color/black"
-                        android:textSize="12sp" />
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_daily_date"
@@ -115,10 +116,12 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="7dp"
                         android:background="@drawable/home_daily_btn_bg"
+                        android:paddingVertical="5dp"
                         android:text="@string/play"
                         android:textAlignment="center"
                         android:textColor="@color/colorPrimary"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
@@ -128,8 +131,8 @@
                 android:layout_height="match_parent"
                 android:backgroundTint="@color/white"
                 android:visibility="visible"
-                app:cardCornerRadius="10dp"
-                app:cardElevation="5dp">
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -149,9 +152,12 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
                         android:textAlignment="center"
                         android:textColor="@color/black"
-                        android:textSize="12sp" />
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_event_timer"
@@ -168,10 +174,12 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="7dp"
                         android:background="@drawable/home_event_btn_bg"
+                        android:paddingVertical="5dp"
                         android:text="@string/play"
                         android:textAlignment="center"
                         android:textColor="#FFCE6161"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
@@ -183,7 +191,7 @@
             android:layout_height="60dp"
             android:layout_marginTop="10dp"
             android:background="@drawable/btn_bg"
-            android:elevation="20dp"
+            android:elevation="0dp"
             android:paddingHorizontal="20dp"
             android:text="@string/new_game"
             android:textColor="@color/colorPrimary"
@@ -199,7 +207,7 @@
             android:background="@drawable/btn_bg_solid"
             android:gravity="center"
             android:orientation="vertical"
-            app:elevation="20dp">
+            app:elevation="0dp">
 
             <TextView
                 android:layout_width="wrap_content"

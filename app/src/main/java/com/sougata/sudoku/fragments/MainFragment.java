@@ -6,6 +6,8 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -44,6 +46,8 @@ import java.net.URLConnection;
 import java.util.Calendar;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainFragment extends Fragment {
 
@@ -57,6 +61,8 @@ public class MainFragment extends Fragment {
     StartNewGame startNewGame;
     Context context;
     Timer eventTimerObj;
+    private final ExecutorService dbExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     int[] cups = {R.drawable.cup_13, R.drawable.cup_14, R.drawable.cup_15, R.drawable.cup_16, R.drawable.cup_17, R.drawable.cup_18, R.drawable.cup_19, R.drawable.cup_20, R.drawable.cup_21, R.drawable.cup_22, R.drawable.cup_23, R.drawable.cup_24};
 
@@ -75,7 +81,6 @@ public class MainFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
-        loadOngoingDb();
         loadEventData();
     }
 
@@ -89,6 +94,7 @@ public class MainFragment extends Fragment {
     public void onDestroy() {
         super.onDestroy();
         stopTimer();
+        dbExecutor.shutdownNow();
     }
 
     @Override
@@ -99,29 +105,77 @@ public class MainFragment extends Fragment {
 
 
     private void loadOngoingDb() {
-        Cursor c = db.getOngoingMatch();
-        c.moveToFirst();
-        if (c.getCount() != 0) {
-            if (globalStore.getId() != c.getLong(0)) {
-                globalStore.setTimer(c.getInt(4));
+        dbExecutor.execute(() -> {
+            boolean hasMatch = false;
+            long id = 0;
+            int currentLevel = 0;
+            int difficulty = 0;
+            String difficultyName = null;
+            int timer = 0;
+            int[][] currentBoardState = null;
+            int[][] board = null;
+            int[][] solution = null;
+            int mistakes = 0;
+            String type = null;
+            int[][][] notes = null;
+
+            try (Cursor c = db.getOngoingMatch()) {
+                if (c.moveToFirst()) {
+                    hasMatch = true;
+                    id = c.getLong(0);
+                    currentLevel = c.getInt(1);
+                    difficulty = c.getInt(2);
+                    difficultyName = c.getString(3);
+                    timer = c.getInt(4);
+                    currentBoardState = HelperFunctions.parseTwoDimArray(c.getString(5));
+                    board = HelperFunctions.parseTwoDimArray(c.getString(6));
+                    solution = HelperFunctions.parseTwoDimArray(c.getString(7));
+                    mistakes = c.getInt(9);
+                    type = c.getString(10);
+                    String notesStr = c.getString(14);
+                    notes = notesStr.equals("0") ? new int[9][9][9] : HelperFunctions.parseThreeDimArr(notesStr);
+                }
             }
-            globalStore.setId(c.getLong(0));
-            globalStore.setCurrentLevel(c.getInt(1));
-            globalStore.setDifficulty(c.getInt(2));
-            globalStore.setDifficultyName(c.getString(3));
-            globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(c.getString(5)));
-            globalStore.setBoard(HelperFunctions.parseTwoDimArray(c.getString(6)));
-            globalStore.setSolution(HelperFunctions.parseTwoDimArray(c.getString(7)));
-            globalStore.setMistakes(c.getInt(9));
-            globalStore.setType(c.getString(10));
-            if (c.getString(14).equals("0")) globalStore.setNotes(new int[9][9][9]);
-            else globalStore.setNotes(HelperFunctions.parseThreeDimArr(c.getString(14)));
-            resumeGame.setVisibility(View.VISIBLE);
-            String resumeStatusText = HelperFunctions.timerToString(globalStore.getTimer()) + " - " + globalStore.getDifficultyName();
-            resumeStatus.setText(resumeStatusText);
-        } else {
-            resumeGame.setVisibility(View.GONE);
-        }
+
+            final boolean found = hasMatch;
+            final long finalId = id;
+            final int finalCurrentLevel = currentLevel;
+            final int finalDifficulty = difficulty;
+            final String finalDifficultyName = difficultyName;
+            final int finalTimer = timer;
+            final int[][] finalCurrentBoardState = currentBoardState;
+            final int[][] finalBoard = board;
+            final int[][] finalSolution = solution;
+            final int finalMistakes = mistakes;
+            final String finalType = type;
+            final int[][][] finalNotes = notes;
+
+            mainHandler.post(() -> {
+                if (!isAdded() || resumeGame == null || resumeStatus == null) {
+                    return;
+                }
+                if (found) {
+                    if (globalStore.getId() != finalId) {
+                        globalStore.setTimer(finalTimer);
+                    }
+                    globalStore.setId(finalId);
+                    globalStore.setCurrentLevel(finalCurrentLevel);
+                    globalStore.setDifficulty(finalDifficulty);
+                    globalStore.setDifficultyName(finalDifficultyName);
+                    globalStore.setCurrentBoardState(finalCurrentBoardState);
+                    globalStore.setBoard(finalBoard);
+                    globalStore.setSolution(finalSolution);
+                    globalStore.setMistakes(finalMistakes);
+                    globalStore.setType(finalType);
+                    globalStore.setNotes(finalNotes);
+                    resumeGame.setVisibility(View.VISIBLE);
+                    String resumeStatusText = HelperFunctions.timerToString(globalStore.getTimer()) + " - " + globalStore.getDifficultyName();
+                    resumeStatus.setText(resumeStatusText);
+                } else {
+                    resumeGame.setVisibility(View.GONE);
+                }
+            });
+        });
     }
 
     @Override
@@ -182,7 +236,6 @@ public class MainFragment extends Fragment {
         });
 
         Intent intent = new Intent(context, GameActivity.class);
-        loadOngoingDb();
 
         newGame.setOnClickListener(view3 -> {
             BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(context);
@@ -198,38 +251,47 @@ public class MainFragment extends Fragment {
 
             bs_difficulty_easy.setOnClickListener(view2 -> {
                 startNewGame.createEasyGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
             bs_difficulty_medium.setOnClickListener(view2 -> {
                 startNewGame.createMediumGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
             bs_difficulty_hard.setOnClickListener(view2 -> {
                 startNewGame.createHardGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
             bs_difficulty_expert.setOnClickListener(view2 -> {
                 startNewGame.createExpertGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
 
             });
             bs_difficulty_nightmare.setOnClickListener(view2 -> {
                 startNewGame.createNightmareGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
             bs_restart.setOnClickListener(view2 -> {
                 startNewGame.restartGame();
+                intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
                 startActivity(intent);
                 bottomSheetDialog.cancel();
             });
         });
 
-        resumeGame.setOnClickListener(view2 -> startActivity(intent));
+        resumeGame.setOnClickListener(view2 -> {
+            intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
+            startActivity(intent);
+        });
 
         return view;
     }
@@ -346,10 +408,8 @@ public class MainFragment extends Fragment {
 
     private void dailyClicked() {
         Calendar c = HelperFunctions.getCalendar();
-        Cursor cursor = db.getDailyMatch(c.getTimeInMillis());
-        if (cursor.getCount() > 0) {
-            cursor.moveToFirst();
-            if (cursor.getInt(11) == 1) {
+        try (Cursor cursor = db.getDailyMatch(c.getTimeInMillis())) {
+            if (cursor.moveToFirst() && cursor.getInt(11) == 1) {
                 FragmentManager fragmentManager = requireActivity().getSupportFragmentManager();
                 FragmentTransaction fragmentTransaction = fragmentManager.beginTransaction();
                 fragmentTransaction.setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left, R.anim.slide_in_left, R.anim.slide_out_right);
@@ -364,6 +424,7 @@ public class MainFragment extends Fragment {
         new StartNewGame(context).createDailyGame(globalStore.getDay());
         Intent intent = new Intent(context, GameActivity.class);
         intent.putExtra("date", globalStore.getDay());
+        intent.putExtra(GameActivity.EXTRA_GAME_ID, globalStore.getId());
         context.startActivity(intent);
         if (getActivity() != null) {
             getActivity().overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);

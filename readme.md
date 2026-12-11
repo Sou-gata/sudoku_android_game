@@ -1,4 +1,4 @@
-# Sudoky - Android App
+# Sudoku - Android App
 
 <img src="https://raw.githubusercontent.com/Sou-gata/sudoku_android_game/refs/heads/main/app/src/main/res/drawable/app_icon.png" align="left"
 width="200" hspace="10" vspace="10">
@@ -36,16 +36,25 @@ Sudoku is a classic logic-based number puzzle where players must fill a 9x9 grid
     <li><b>Keep Going Until the Grid is Complete!</b><br/>If you get stuck, use hints or advance note</li>
 </ul>
 
+## What's New (v1.2.0)
+
+-   <b>Undo Support</b> – Revert moves step-by-step during gameplay with a dedicated Undo button backed by a `GameViewModel` move history stack.
+-   <b>Custom Canvas Board</b> – Replaced the nested view grid with a custom `SudokuBoardView` for crisp, lag-free rendering and instant cell selection.
+-   <b>Guaranteed Unique Puzzles</b> – Added a solution-counting solver and 17-clue minimum cap so every generated puzzle has a single unique solution.
+-   <b>Zero-Latency Audio</b> – Migrated sound effects from `MediaPlayer` to preloaded `SoundPool` for instant tap feedback.
+-   <b>Modernized UI</b> – Refreshed light and dark color palettes, rounded tonal cards/buttons, and flat Material 3 surfaces.
+-   <b>Performance & Reliability</b> – Added SQLite query indexes, background startup loading, process-death game restoration, `WindowInsetsControllerCompat` system bars, back navigation confirmation/pause prompts, and `Cursor`/`Vibrator` safety fixes.
+
 ## Features
 
 -   <b>Multiple Difficulty Levels</b> – Choose from Easy, Medium, Hard, Expert and Nightmare to match your skill level.
--   Supports wallabag 2.0 and higher.
--   <b>Auto-Save & Resume</b> – Never lose your progress, even if you exit the game.
--   <b>Hint System</b> – Stuck on a puzzle? Get a helpful hint without spoiling the challenge.
+-   <b>Daily Challenges & Events</b> – Solve daily calendar puzzles and limited-time event levels to earn medals.
+-   <b>Auto-Save & Resume</b> – Never lose your progress, even if you exit the game or the app restarts.
+-   <b>Undo & Hint System</b> – Step back through your moves anytime or use hints and advance notes when stuck.
 -   <b>Error Highlighting</b> – Get visual feedback when placing incorrect numbers.
 -   <b>Notes Mode</b> – Make notes just like in a real Sudoku book!
--   <b>Minimal & Intuitive UI</b> – Enjoy a clutter-free experience with a smooth and modern design.
--   <b>No Internet Required</b> – Play anytime, anywhere – even offline!
+-   <b>Dark Mode & Modern UI</b> – Enjoy a clutter-free experience with a smooth, modern design.
+-   <b>No Internet Required</b> – Play classic and daily puzzles anytime, anywhere – even offline!
 
 ## Support
 

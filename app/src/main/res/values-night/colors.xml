@@ -35,4 +35,6 @@
     <color name="number_btn_bg">#393A4E</color>
     <color name="num_row_border">@color/number_btn_bg</color>
     <color name="history_indicator_bg">#4F8C6FFB</color>
+    <color name="surface_stroke">#2A2F42</color>
+    <color name="daily_banner_bg">#1E1B4B</color>
 </resources>
