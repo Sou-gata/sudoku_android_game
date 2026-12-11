@@ -245,14 +245,28 @@ public class EventActivity extends AppCompatActivity {
         StartNewGame newGame = new StartNewGame(this);
         globalStore.setCurrentLevel(index + 1);
         globalStore.setType(Constants.TYPES[2]);
-        Cursor c = db.getEventDetails(index + 1, id);
         Intent intent = new Intent(this, GameActivity.class);
-        if (c.getCount() > 0) {
-            c.moveToFirst();
-            int isCompleted = c.getInt(11);
-            globalStore.setId(c.getLong(0));
-            globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(c.getString(6)));
-
+        boolean hasExisting = false;
+        int isCompleted = 0;
+        String questionStr = null;
+        String solutionStr = null;
+        String difficultyName = null;
+        int difficulty = 0;
+        int currentLevel = 0;
+        try (Cursor c = db.getEventDetails(index + 1, id)) {
+            if (c.moveToFirst()) {
+                hasExisting = true;
+                isCompleted = c.getInt(11);
+                globalStore.setId(c.getLong(0));
+                questionStr = c.getString(6);
+                solutionStr = c.getString(7);
+                difficultyName = c.getString(3);
+                difficulty = c.getInt(2);
+                currentLevel = c.getInt(1);
+                globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(questionStr));
+            }
+        }
+        if (hasExisting) {
             BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(this);
             View v = LayoutInflater.from(this).inflate(R.layout.bottom_sheet_daily, null);
             bottomSheetDialog.setContentView(v);
@@ -261,15 +275,20 @@ public class EventActivity extends AppCompatActivity {
             TextView continueTxt = v.findViewById(R.id.tv_bs_continue);
             TextView restart = v.findViewById(R.id.tv_bs_restart);
 
+            final String finalQuestionStr = questionStr;
+            final String finalSolutionStr = solutionStr;
+            final String finalDifficultyName = difficultyName;
+            final int finalDifficulty = difficulty;
+            final int finalCurrentLevel = currentLevel;
             restart.setOnClickListener(view -> {
-                db.restartGame(globalStore.getId(), c.getString(6));
+                db.restartGame(globalStore.getId(), finalQuestionStr);
                 globalStore.setTimer(0);
                 globalStore.setMistakes(0);
-                globalStore.setBoard(HelperFunctions.parseTwoDimArray(c.getString(6)));
-                globalStore.setSolution(HelperFunctions.parseTwoDimArray(c.getString(7)));
-                globalStore.setDifficultyName(c.getString(3));
-                globalStore.setDifficulty(c.getInt(2));
-                globalStore.setCurrentLevel(c.getInt(1));
+                globalStore.setBoard(HelperFunctions.parseTwoDimArray(finalQuestionStr));
+                globalStore.setSolution(HelperFunctions.parseTwoDimArray(finalSolutionStr));
+                globalStore.setDifficultyName(finalDifficultyName);
+                globalStore.setDifficulty(finalDifficulty);
+                globalStore.setCurrentLevel(finalCurrentLevel);
                 globalStore.setType(Constants.TYPES[2]);
                 globalStore.setNotes(new int[9][9][9]);
                 bottomSheetDialog.cancel();

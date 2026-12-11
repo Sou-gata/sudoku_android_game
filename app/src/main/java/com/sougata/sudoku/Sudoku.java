@@ -174,6 +174,14 @@ public class Sudoku {
         return indices;
     }
 
+    public static int[][] removeCellsFromSolved(int[][] grid, int level) {
+        return new Sudoku().removeCells(grid, level);
+    }
+
+    private Sudoku() {
+        this.sudokuQuestionAnswer = null;
+    }
+
     private int[][] removeCells(int[][] grid, int level) {
         int[][] res = new int[grid.length][grid.length];
         for (int i = 0; i < grid.length; i++) {

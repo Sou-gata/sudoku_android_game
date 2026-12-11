@@ -68,13 +68,24 @@ public class StartNewGame {
         try {
             JSONObject json = globalStore.getEventDetails();
             JSONObject lvl = (JSONObject) json.getJSONArray("level_origin").get(level - 1);
-            globalStore.setDifficultyName(Constants.LEVEL_NAME[lvl.getInt("difficulty")]);
-            globalStore.setDifficulty(Constants.LEVEL[lvl.getInt("difficulty") + 1]);
+            int diffIdx = Math.max(0, Math.min(lvl.getInt("difficulty"), Constants.LEVEL.length - 1));
+            globalStore.setDifficultyName(Constants.LEVEL_NAME[diffIdx]);
+            globalStore.setDifficulty(Constants.LEVEL[diffIdx]);
             globalStore.setCurrentLevel(level);
-            String question = HelperFunctions.decrypt(lvl.getString("puzzle"), json.getString("id"));
-            globalStore.setBoard(HelperFunctions.parseTwoDimArray(question));
-            globalStore.setSolution(HelperFunctions.parseTwoDimArray(HelperFunctions.decrypt(lvl.getString("solution"), json.getString("id"))));
-            globalStore.setCurrentBoardState(HelperFunctions.parseTwoDimArray(question));
+            String key = json.getString("id");
+            String questionStr = HelperFunctions.decrypt(lvl.getString("puzzle"), key);
+            int[][] board = HelperFunctions.parseTwoDimArray(questionStr);
+            int[][] solution = HelperFunctions.parseTwoDimArray(HelperFunctions.decrypt(lvl.getString("solution"), key));
+            if (HelperFunctions.getEmptyCells(board).isEmpty()) {
+                board = Sudoku.removeCellsFromSolved(solution, Constants.LEVEL[diffIdx]);
+            }
+            int[][] currentBoardState = new int[board.length][board[0].length];
+            for (int i = 0; i < board.length; i++) {
+                currentBoardState[i] = Arrays.copyOf(board[i], board[i].length);
+            }
+            globalStore.setBoard(board);
+            globalStore.setSolution(solution);
+            globalStore.setCurrentBoardState(currentBoardState);
             createGame(eventId);
         } catch (Exception ignore) {
         }
